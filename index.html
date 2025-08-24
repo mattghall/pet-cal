@@ -1,0 +1,95 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>House Sitting Calendar</title>
+	<!-- Bootstrap 5.3.7 CSS -->
+	<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/css/bootstrap.min.css" rel="stylesheet">
+	<style>
+		.calendar-day { height: 80px; cursor: pointer; }
+		.status-free { background: #e9ecef; }
+		.status-booked { background: #198754; color: #fff; }
+		.status-tentative { background: #ffc107; color: #212529; }
+		.status-conflict { background: #dc3545; color: #fff; }
+		.status-conflict-seattle { background: #0d6efd; color: #fff; }
+	</style>
+</head>
+<body>
+<div class="container py-3">
+	<h1 class="mb-3">House Sitting Calendar</h1>
+	<div id="signin-btn" class="mb-3">
+		<button class="btn btn-primary" onclick="handleAuthClick()">Sign in with Google</button>
+	</div>
+	<div id="signout-btn" class="mb-3 d-none">
+		<button class="btn btn-secondary" onclick="handleSignoutClick()">Sign out</button>
+	</div>
+	<div id="calendar"></div>
+</div>
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/js/bootstrap.bundle.min.js"></script>
+<!-- Google API -->
+<script src="https://apis.google.com/js/api.js"></script>
+<script>
+const CLIENT_ID = 'YOUR_CLIENT_ID.apps.googleusercontent.com'; // TODO: Replace
+const API_KEY = 'YOUR_API_KEY'; // TODO: Replace
+const DISCOVERY_DOC = 'https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest';
+const SCOPES = 'https://www.googleapis.com/auth/calendar.readonly';
+
+let tokenClient;
+let gapiInited = false;
+let gisInited = false;
+
+function gapiLoaded() {
+	gapi.load('client', initializeGapiClient);
+}
+
+async function initializeGapiClient() {
+	await gapi.client.init({
+		apiKey: API_KEY,
+		discoveryDocs: [DISCOVERY_DOC],
+	});
+	gapiInited = true;
+}
+
+function gisLoaded() {
+	tokenClient = google.accounts.oauth2.initTokenClient({
+		client_id: CLIENT_ID,
+		scope: SCOPES,
+		callback: '',
+	});
+	gisInited = true;
+}
+
+function handleAuthClick() {
+	tokenClient.callback = async (resp) => {
+		if (resp.error) throw resp;
+		document.getElementById('signin-btn').classList.add('d-none');
+		document.getElementById('signout-btn').classList.remove('d-none');
+		await listUpcomingEvents();
+	};
+	tokenClient.requestAccessToken({prompt: 'consent'});
+}
+
+function handleSignoutClick() {
+	google.accounts.oauth2.revoke(gapi.client.getToken().access_token);
+	gapi.client.setToken('');
+	document.getElementById('signin-btn').classList.remove('d-none');
+	document.getElementById('signout-btn').classList.add('d-none');
+	document.getElementById('calendar').innerHTML = '';
+}
+
+async function listUpcomingEvents() {
+	// TODO: Fetch events, map to statuses, render calendar
+	document.getElementById('calendar').innerHTML = '<div class="alert alert-info">Calendar will appear here.</div>';
+}
+
+window.onload = () => {
+	gapiLoaded();
+	gisLoaded();
+};
+</script>
+</body>
+</html>
