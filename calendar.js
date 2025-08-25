@@ -171,8 +171,8 @@ function renderCategoryList(categories) {
   }
   $('#category-list').html(html);
 }
-const CLIENT_ID = '266293432998-9qaku109memp359ne9q1slaclf0uevgm.apps.googleusercontent.com';
-const API_KEY = 'AIzaSyDk8KXp3IWRAeleOpJkg4ER87EXKznHXlk';
+const CLIENT_ID = '{todo fill in}';
+const API_KEY = '{todo fill in}';
 const DISCOVERY_DOC = 'https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest';
 const SCOPES = 'https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email';
 
