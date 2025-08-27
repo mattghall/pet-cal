@@ -1,38 +1,21 @@
-  $(document).on('click', '#menu-settings-btn', async function() {
-    let token = gapi.client.getToken && gapi.client.getToken();
-    if (!token || !token.access_token) {
-      $('#settings-calendar-table tbody').html('<tr><td colspan="8" class="text-center text-danger">You must <b>sign in with Google</b> to view and manage your calendars.</td></tr>');
-      return;
-    }
-    let calendars = [];
-    let error = null;
-    try {
-      const resp = await gapi.client.calendar.calendarList.list();
-      calendars = resp.result.items || [];
-    } catch (e) {
-      error = e;
-    }
-    window._calendarList = calendars;
-    calendarSettings = JSON.parse(localStorage.getItem('calendar_settings') || '{}');
-    let changed = false;
-    calendars.forEach(cal => {
-      if (!calendarSettings[cal.id]) {
-        calendarSettings[cal.id] = {show:true,free:true,booked:false,tentative:false,conflict:false,partial:false,defaultStatus:'free'};
-        changed = true;
-      }
-    });
-    if (changed) localStorage.setItem('calendar_settings', JSON.stringify(calendarSettings));
-    renderSettingsTable(calendars);
-    const modal = new bootstrap.Modal(document.getElementById('settingsModal'));
-    modal.show();
-    if (!calendars.length) {
-      $('#settings-calendar-table tbody').html('<tr><td colspan="8" class="text-center text-danger">No calendars found. Please make sure you are signed in and have granted access to your Google Calendar.</td></tr>');
-    }
-  });
+// Show/hide sign in/out buttons so only one is visible at a time
+function updateAuthButtons() {
+  let token = null;
+  try {
+    token = gapi.client.getToken && gapi.client.getToken();
+  } catch (e) {}
+  if (token && token.access_token) {
+    $('#menu-signout-btn').removeClass('d-none');
+    $('#menu-signin-btn').addClass('d-none');
+  } else {
+    $('#menu-signout-btn').addClass('d-none');
+    $('#menu-signin-btn').removeClass('d-none');
+  }
+}
 
-  // Settings modal logic
-  let calendarSettings = {};
-  function renderSettingsTable(calendars) {
+// Settings modal logic
+let calendarSettings = {};
+function renderSettingsTable(calendars) {
     let html = '';
     const statusOptions = [
       { value: 'free', label: 'Free' },
@@ -69,6 +52,39 @@
     });
   }
 
+$(document).on('click', '#menu-settings-btn', async function() {
+    let token = gapi.client.getToken && gapi.client.getToken();
+    if (!token || !token.access_token) {
+      $('#settings-calendar-table tbody').html('<tr><td colspan="8" class="text-center text-danger">You must <b>sign in with Google</b> to view and manage your calendars.</td></tr>');
+      return;
+    }
+    let calendars = [];
+    let error = null;
+    try {
+      const resp = await gapi.client.calendar.calendarList.list();
+      calendars = resp.result.items || [];
+    } catch (e) {
+      error = e;
+    }
+    window._calendarList = calendars;
+    calendarSettings = JSON.parse(localStorage.getItem('calendar_settings') || '{}');
+    let changed = false;
+    calendars.forEach(cal => {
+      if (!calendarSettings[cal.id]) {
+        calendarSettings[cal.id] = {show:true,free:true,booked:false,tentative:false,conflict:false,partial:false,defaultStatus:'free'};
+        changed = true;
+      }
+    });
+    if (changed) localStorage.setItem('calendar_settings', JSON.stringify(calendarSettings));
+    renderSettingsTable(calendars);
+    const modal = new bootstrap.Modal(document.getElementById('settingsModal'));
+    modal.show();
+    if (!calendars.length) {
+      $('#settings-calendar-table tbody').html('<tr><td colspan="8" class="text-center text-danger">No calendars found. Please make sure you are signed in and have granted access to your Google Calendar.</td></tr>');
+    }
+  });
+
+
 // Handle weeks-to-show and weeks-to-scroll changes
 $(document).on('change', '#settings-weeks-to-show', function() {
   let val = parseInt($(this).val(), 10);
@@ -92,28 +108,6 @@ $(document).on('change', '.settings-show', function() {
   calendarSettings[id].show = this.checked;
   localStorage.setItem('calendar_settings', JSON.stringify(calendarSettings));
 });
-
-function showProfileMenu(profile) {
-  console.log('showProfileMenu called with:', profile);
-  if (profile) {
-    $('#user-avatar, #menu-avatar').attr('src', profile.picture || 'https://www.gravatar.com/avatar/?d=mp');
-    $('#menu-name').text(profile.name || '');
-    $('#menu-email').text(profile.email || '');
-    $('#profile-section').removeClass('d-none');
-    $('#signin-section').addClass('d-none');
-    $('#menu-signout-btn').removeClass('d-none');
-  } else {
-    $('#user-avatar, #menu-avatar').attr('src', 'https://www.gravatar.com/avatar/?d=mp');
-    $('#profile-section').addClass('d-none');
-    $('#signin-section').removeClass('d-none');
-    $('#menu-signout-btn').addClass('d-none');
-    $('#menu-name').text('');
-    $('#menu-email').text('');
-  }
-  // Collapse menus on sign in/out
-  $('#calendar-list-collapse').removeClass('show');
-  $('#category-list-collapse').removeClass('show');
-}
 
   function renderCalendarList(calendars) {
     // calendars: [{id, summary, checked}]
@@ -171,10 +165,6 @@ function renderCategoryList(categories) {
   }
   $('#category-list').html(html);
 }
-const CLIENT_ID = '{todo fill in}';
-const API_KEY = '{todo fill in}';
-const DISCOVERY_DOC = 'https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest';
-const SCOPES = 'https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email';
 
 let tokenClient;
 let gapiInited = false;
@@ -210,6 +200,7 @@ function handleAuthClick() {
     $('#signout-btn').removeClass('d-none');
     console.log('Google login successful. Token:', gapi.client.getToken());
     await listUpcomingEvents();
+    $(document).trigger('gcal-signin');
   };
   // Always force consent to ensure new scopes are granted
   tokenClient.requestAccessToken({prompt: 'consent'});
@@ -227,6 +218,7 @@ function handleSignoutClick() {
   $('#signout-btn').addClass('d-none');
   $('#calendar').html('');
   showProfileMenu(null);
+  $(document).trigger('gcal-signout');
 }
 
 
@@ -270,14 +262,22 @@ function getPreviousWeekStart(date) {
 }
 
 function renderCalendar(events) {
+  console.log('renderCalendar called with ' + (events ? events.length : 0) + ' events:');
   calendarSettings = JSON.parse(localStorage.getItem('calendar_settings') || '{}');
   const enabledCalendars = Object.keys(calendarSettings).filter(id => calendarSettings[id].show);
   // Filter out events with #PetCalIgnore
   const filteredEvents = events.filter(ev => {
     const desc = (ev.description || '');
-    if (desc.includes('#PetCalIgnore')) return false;
-    return enabledCalendars.includes(ev.organizer?.email || ev.calendarId || ev.id);
+    if (desc.includes('#PetCalIgnore')) {
+      return false;
+    }
+    const calId = ev.organizer?.email || ev.calendarId || ev.id;
+    const enabled = enabledCalendars.includes(calId);
+    if (!enabled) {
+    }
+    return enabled;
   });
+  console.log('Events after filtering: ' + filteredEvents.length + "/" + events.length );
 
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -573,6 +573,16 @@ $(document).on('change', '#settings-weeks-to-show', function() {
   });
 
 
+function waitForGapiAndGetProfile() {
+  if (gapiInited) {
+    console.log("Gap initialized")
+    getGoogleProfile().then(profile => showProfileMenu(profile));
+  } else {
+    console.log("Waiting for gapi...")
+    setTimeout(waitForGapiAndGetProfile, 1000);
+  }
+}
+
 async function listUpcomingEvents(forceRefresh = false) {
   // Check for valid token before loading events
   let token = gapi.client.getToken && gapi.client.getToken();
@@ -597,20 +607,7 @@ async function listUpcomingEvents(forceRefresh = false) {
   const timeMaxISO = timeMax.toISOString();
   let events = [];
 
-  if (!forceRefresh) {
-    const cached = localStorage.getItem('gcal_events');
-    if (cached) {
-      try {
-        events = JSON.parse(cached);
-        renderCalendar(events);
-        $('#refresh-btn').removeClass('d-none');
-        return;
-      } catch (e) {
-        localStorage.removeItem('gcal_events');
-      }
-    }
-  }
-
+  // Remove all event caching logic
   try {
     const resp = await gapi.client.calendar.events.list({
       calendarId: 'primary',
@@ -622,7 +619,6 @@ async function listUpcomingEvents(forceRefresh = false) {
       maxResults: 2500
     });
     events = resp.result.items || [];
-    localStorage.setItem('gcal_events', JSON.stringify(events));
     renderCalendar(events);
     $('#refresh-btn').removeClass('d-none');
   } catch (e) {
@@ -630,42 +626,120 @@ async function listUpcomingEvents(forceRefresh = false) {
   }
 }
 
+const openConnectApi = 'https://openidconnect.googleapis.com/v1/userinfo';
+
+// Make getGoogleProfile globally accessible
+async function getGoogleProfile() {
+  console.log('Getting Google Profile (direct fetch)');
+  try {
+    const token = gapi.client.getToken && gapi.client.getToken();
+    if (!token || !token.access_token) {
+      throw new Error('No access token available');
+    }
+    const resp = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      headers: { 'Authorization': 'Bearer ' + token.access_token }
+    });
+    if (!resp.ok) {
+      throw new Error('Profile fetch failed: ' + resp.status);
+    }
+    const data = await resp.json();
+    return data;
+  } catch (e) {
+    console.error('getGoogleProfile error:', e);
+    return null;
+  } finally {
+    console.log('getGoogleProfile completed');
+  }
+}
+
+function showProfileMenu(profile) {
+  if (profile) {
+    $('#user-avatar, #menu-avatar').attr('src', profile.picture || 'https://www.gravatar.com/avatar/?d=mp');
+    $('#menu-name').text(profile.name || '');
+    $('#menu-email').text(profile.email || '');
+    $('#profile-section').removeClass('d-none');
+    $('#signin-section').addClass('d-none');
+    $('#menu-signout-btn').removeClass('d-none');
+  } else {
+    $('#user-avatar, #menu-avatar').attr('src', 'https://www.gravatar.com/avatar/?d=mp');
+    $('#profile-section').addClass('d-none');
+    $('#signin-section').removeClass('d-none');
+    $('#menu-signout-btn').addClass('d-none');
+    $('#menu-name').text('');
+    $('#menu-email').text('');
+  }
+  $('#calendar-list-collapse').removeClass('show');
+  $('#category-list-collapse').removeClass('show');
+}
+
+function afterSignInOrRestore() {
+  updateAuthButtons && updateAuthButtons();
+  fetchAndRenderCalendars && fetchAndRenderCalendars();
+  listUpcomingEvents && listUpcomingEvents();
+}
+
+setTimeout(() => {
+  console.log('gapiInited:', gapiInited);
+  try {
+    console.log('gapi.client.getToken:', gapi.client.getToken && gapi.client.getToken());
+  } catch (e) {
+    console.log('gapi.client.getToken error:', e);
+  }
+  console.log('localStorage.gcal_token:', localStorage.getItem('gcal_token'));
+}, 2000);
 $(function() {
   console.log('jQuery is ready');
-  // Only show cached data if signed in (token exists)
   const token = localStorage.getItem('gcal_token');
-  const cached = localStorage.getItem('gcal_events');
-  if (token && cached) {
+  function handleSignedInUI() {
+    updateAuthButtons();
+    listUpcomingEvents();
+    fetchAndRenderCalendars && fetchAndRenderCalendars();
+  }
+  if (token) {
     try {
-      renderCalendar(JSON.parse(cached));
-      $('#refresh-btn').addClass('d-none');
-      $('#calendar').prepend('<div class="alert alert-warning">Showing cached data. Sign in to refresh.</div>');
-      getGoogleProfile().then(profile => showProfileMenu(profile));
-    } catch (e) { localStorage.removeItem('gcal_events'); showProfileMenu(null); }
+      waitForGapiAndGetProfile();
+      getGoogleProfile().then(profile => {
+        showProfileMenu(profile);
+        handleSignedInUI();
+      }).catch(e => {
+        console.warn('Profile fetch failed, but token is present. Proceeding as signed in.');
+        showProfileMenu(null);
+        handleSignedInUI();
+      });
+    } catch (e) {
+      showProfileMenu(null);
+      updateAuthButtons();
+    }
   } else {
     $('#calendar').html('<div class="alert alert-info">Sign in to view your calendar events.</div>');
     showProfileMenu(null);
+    updateAuthButtons();
   }
 
   gapiLoaded();
-  // gisLoaded() will be called by the onload attribute of the GIS script tag
   $('#menu-signin-btn').on('click', handleAuthClick);
   $('#menu-signout-btn').on('click', handleSignoutClick);
-  const savedToken = localStorage.getItem('gcal_token');
-  let triedSilent = false;
-  async function getGoogleProfile() {
-    try {
-      const resp = await gapi.client.request({path: 'https://www.googleapis.com/oauth2/v2/userinfo'});
-      console.log('getGoogleProfile response:', resp);
-      return resp.result;
-    } catch (e) {
-      console.error('getGoogleProfile error:', e);
-      return null;
+
+  // Wait for gapi to be initialized before running any gapi.client-dependent logic
+  function afterGapiInited(fn) {
+    if (gapiInited) {
+      fn();
+    } else {
+      setTimeout(() => afterGapiInited(fn), 100);
     }
   }
+
+
+  // Always run after gapi is ready
+  afterGapiInited(updateAuthButtons);
+  $(document).on('gcal-signin gcal-signout', () => afterGapiInited(updateAuthButtons));
+
+  const savedToken = localStorage.getItem('gcal_token');
+  let triedSilent = false;
+
   function trySilentAuth() {
     if (!tokenClient) {
-      setTimeout(trySilentAuth, 100); // Wait for GIS to load
+      setTimeout(trySilentAuth, 500); // Wait for GIS to load
       return;
     }
     tokenClient.callback = async (resp) => {
@@ -675,7 +749,7 @@ $(function() {
         $('#signout-btn').removeClass('d-none');
         const profile = await getGoogleProfile();
         showProfileMenu(profile);
-  await fetchAndRenderCalendars();
+        await fetchAndRenderCalendars();
         console.log('Google login (silent) successful. Token:', gapi.client.getToken());
         await listUpcomingEvents(true);
       } else {
@@ -684,16 +758,12 @@ $(function() {
         showProfileMenu(null);
         renderCalendarList([]);
         renderCategoryList([]);
-        // Load from cache if available (already shown above)
-        if (!cached) {
-          $('#calendar').html('<div class="alert alert-warning">Please sign in to view your calendar.</div>');
-        }
       }
     };
     tokenClient.requestAccessToken({prompt: 'none'});
   }
 
-  // Refresh button handler (now in menu)
+  // Refresh button handler
   $('#menu-refresh-btn').on('click', function() {
     listUpcomingEvents(true);
   });
@@ -701,7 +771,7 @@ $(function() {
   if (savedToken) {
     try {
       gapi.client.setToken(JSON.parse(savedToken));
-      // Try a simple API call to check if token is valid
+      // check if token is valid
       gapi.client.calendar.events.list({
         calendarId: 'primary',
         maxResults: 1
@@ -710,7 +780,7 @@ $(function() {
         $('#signout-btn').removeClass('d-none');
         const profile = await getGoogleProfile();
         showProfileMenu(profile);
-  await fetchAndRenderCalendars();
+        await fetchAndRenderCalendars();
         console.log('Google login restored from localStorage. Token:', gapi.client.getToken());
         listUpcomingEvents();
       }, () => {
